@@ -17,20 +17,29 @@ class SStockOptimizer:
         df = stock_data.copy()
         
         # 1. 絶対的モメンタム・ガード
-        # 速度がマイナスの銘柄は投資対象から除外（キャッシュ化）
-        eligible_stocks = df[df['velocity'] > 0].copy()
+        # 速度がプラスの銘柄を優先。候補が少なすぎる場合は閾値を調整。
+        eligible_stocks = df[df['velocity'] > -1.0].copy()
         
         if eligible_stocks.empty:
             return pd.DataFrame(), self.total_cash
         
-        # 2. リスクパリティ（ボラティリティの逆数）によるウェイト計算
-        eligible_stocks['inv_vol'] = 1.0 / (eligible_stocks['volatility'] + 1e-9)
-        total_inv_vol = eligible_stocks['inv_vol'].sum()
-        eligible_stocks['target_weight'] = eligible_stocks['inv_vol'] / total_inv_vol
+        # 2. 均等配分をベースに、上位銘柄に限定
+        # 10銘柄あれば各10%
+        num_eligible = len(eligible_stocks)
+        eligible_stocks['target_weight'] = 1.0 / num_eligible
         
         # 3. ビンパッキング（1株単位の購入数量算出）
-        # 予算 = 総資金 * ウェイト
-        # 数量 = floor(予算 / 価格)
+        # 1銘柄あたりの最大投資額を制限（例：総資金の15%）
+        max_weight = 0.15
+        if num_eligible * max_weight > 1.0:
+            eligible_stocks['target_weight'] = max_weight
+        else:
+            # 銘柄数が少ない場合でも、1銘柄に集中させない
+            eligible_stocks['target_weight'] = np.minimum(eligible_stocks['target_weight'], max_weight)
+        
+        # 残りのウェイトを計算（キャッシュとして残る）
+        total_target_weight = eligible_stocks['target_weight'].sum()
+
         eligible_stocks['quantity'] = np.floor(
             (self.total_cash * eligible_stocks['target_weight']) / eligible_stocks['price']
         )
