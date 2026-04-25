@@ -13,9 +13,11 @@ from optimizer import SStockOptimizer
 from data_loader import DataLoader
 
 class BacktestEngine:
-    def __init__(self, initial_cash=500000, universe=None):
+    def __init__(self, initial_cash=500000, universe=None, base_R=5.0, Q_var=0.01):
         self.initial_cash = initial_cash
         self.universe = universe if universe else ["7013.T", "7203.T", "8306.T", "9432.T", "6758.T"]
+        self.base_R = base_R
+        self.Q_var = Q_var
         self.loader = DataLoader()
         self.optimizer = SStockOptimizer(total_cash=initial_cash)
         self.history = []
@@ -51,7 +53,7 @@ class BacktestEngine:
                     continue
                 
                 # カルマンフィルタ適用
-                vw_kalman = VolumeWeightedKalman()
+                vw_kalman = VolumeWeightedKalman(base_R=self.base_R, Q_var=self.Q_var)
                 kalman_df = vw_kalman.batch_process(prices, volumes)
                 
                 latest_vel = kalman_df['velocity'].iloc[-1]
